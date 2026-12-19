@@ -150,6 +150,13 @@ Recommended reviewer walkthrough:
 
 ---
 
+## Live Links
+
+- **Live Demo (Netlify)**: https://nexora-ops-platform.netlify.app
+- **GitHub Repository**: https://github.com/sumitkshatrya/nexora-ops-platform
+
+---
+
 ## Deployment (Netlify)
 
 This repository includes both `netlify.toml` and `public/_redirects` configured for SPA fallback routing (`/* -> /index.html 200`).
