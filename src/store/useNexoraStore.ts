@@ -46,13 +46,20 @@ interface NexoraState {
   addAttentionItem: (item: Omit<AttentionItem, 'id' | 'completed' | 'isOverdue'>) => void
 
   // Project actions
-  addProject: (project: Omit<ProjectRecord, 'id' | 'milestones' | 'spent'> & { spent?: number }) => void
+  addProject: (
+    project: Omit<ProjectRecord, 'id' | 'code' | 'milestones' | 'spent'> & {
+      code?: string
+      spent?: number
+    },
+  ) => ProjectRecord
   updateProjectStatus: (id: string, status: ProjectStatus) => void
   updateProjectProgress: (id: string, progress: number) => void
   toggleProjectMilestone: (projectId: string, milestoneId: string) => void
+  deleteProject: (id: string) => void
 
   // Client actions
   addClient: (client: Omit<ClientRecord, 'id' | 'lastMessage' | 'lastInteraction'>) => void
+  updateClient: (id: string, patch: Partial<Pick<ClientRecord, 'health' | 'status' | 'summaryNote' | 'primaryContact' | 'email' | 'phone'>>) => void
   addActivity: (event: Omit<ActivityEvent, 'id' | 'timestamp' | 'timestampLabel'>) => void
 
   // Meeting prep actions
@@ -67,11 +74,11 @@ interface NexoraState {
   // Hiring actions
   updateCandidateStage: (id: string, stage: CandidateStage) => void
   toggleCandidateFeedback: (id: string) => void
-  addCandidate: (candidate: Omit<CandidateRecord, 'id'>) => void
+  addCandidate: (candidate: Omit<CandidateRecord, 'id'>) => CandidateRecord
 
   // Sales actions
   updateDealStage: (id: string, stage: DealStage) => void
-  addDeal: (deal: Omit<DealRecord, 'id' | 'lastTouch'>) => void
+  addDeal: (deal: Omit<DealRecord, 'id' | 'lastTouch'>) => DealRecord
 
   // Notification actions
   markNotificationRead: (id: string) => void
@@ -135,43 +142,85 @@ export const useNexoraStore = create<NexoraState>()(
             : state.activities,
         })),
 
-      addProject: (project) =>
-        set((state) => {
-          const newProject: ProjectRecord = {
-            ...project,
-            id: generateId('prj'),
-            spent: project.spent ?? 0,
-            milestones: [
-              { id: generateId('ms'), title: 'Kickoff & alignment', dueDate: project.startDate, completed: true },
-              { id: generateId('ms'), title: project.nextMilestone, dueDate: project.deadline, completed: false },
-            ],
-          }
-          return {
-            projects: [newProject, ...state.projects],
-            activities: [
-              {
-                id: generateId('act'),
-                clientId: newProject.clientId,
-                module: 'projects',
-                type: 'project',
-                title: `New project launched: ${newProject.name}`,
-                description: `Assigned code ${newProject.code} with deadline ${newProject.deadline}.`,
-                actorName: 'Alex Morgan',
-                timestamp: new Date().toISOString(),
-                timestampLabel: 'Just now',
-                meta: newProject.code,
-              },
-              ...state.activities,
-            ],
-          }
-        }),
+      addProject: (project) => {
+        const nextNum = 101 + get().projects.length
+        const code = project.code ?? `NX-${nextNum}`
+        const newProject: ProjectRecord = {
+          ...project,
+          id: generateId('prj'),
+          code,
+          spent: project.spent ?? 0,
+          progress: 50,
+          milestones: [
+            { id: generateId('ms'), title: 'Kickoff & alignment', dueDate: project.startDate, completed: true },
+            { id: generateId('ms'), title: project.nextMilestone, dueDate: project.deadline, completed: false },
+          ],
+        }
+        set((state) => ({
+          projects: [newProject, ...state.projects],
+          activities: [
+            {
+              id: generateId('act'),
+              clientId: newProject.clientId,
+              module: 'projects',
+              type: 'project',
+              title: `New project launched: ${newProject.name}`,
+              description: `Assigned code ${newProject.code} with deadline ${newProject.deadline}.`,
+              actorName: 'Alex Morgan',
+              timestamp: new Date().toISOString(),
+              timestampLabel: 'Just now',
+              meta: newProject.code,
+            },
+            ...state.activities,
+          ],
+        }))
+        return newProject
+      },
 
       updateProjectStatus: (id, status) =>
-        set((state) => ({
-          projects: state.projects.map((p) =>
-            p.id === id ? { ...p, status, progress: status === 'Completed' ? 100 : p.progress } : p,
-          ),
-        })),
+        set((state) => {
+          const target = state.projects.find((p) => p.id === id)
+          return {
+            projects: state.projects.map((p) =>
+              p.id === id
+                ? {
+                    ...p,
+                    status,
+                    progress: status === 'Completed' ? 100 : p.progress,
+                    milestones:
+                      status === 'Completed'
+                        ? p.milestones.map((m) => ({ ...m, completed: true }))
+                        : p.milestones,
+                    nextMilestone:
+                      status === 'Completed' ? 'All milestones delivered' : p.nextMilestone,
+                  }
+                : p,
+            ),
+            attentionItems:
+              status === 'Completed'
+                ? state.attentionItems.map((a) =>
+                    a.relatedEntityId === id ? { ...a, completed: true } : a,
+                  )
+                : state.attentionItems,
+            activities: target
+              ? [
+                  {
+                    id: generateId('act'),
+                    clientId: target.clientId,
+                    module: 'projects',
+                    type: 'project',
+                    title: `${target.name} status changed to ${status}`,
+                    description: `Updated project status for ${target.code}.`,
+                    actorName: 'David Miller',
+                    timestamp: new Date().toISOString(),
+                    timestampLabel: 'Just now',
+                    meta: target.code,
+                  },
+                  ...state.activities,
+                ]
+              : state.activities,
+          }
+        }),
 
       updateProjectProgress: (id, progress) =>
         set((state) => ({
@@ -206,6 +255,12 @@ export const useNexoraStore = create<NexoraState>()(
           }),
         })),
 
+      deleteProject: (id) =>
+        set((state) => ({
+          projects: state.projects.filter((p) => p.id !== id),
+          attentionItems: state.attentionItems.filter((a) => a.relatedEntityId !== id),
+        })),
+
       addClient: (client) =>
         set((state) => {
           const newClient: ClientRecord = {
@@ -225,6 +280,11 @@ export const useNexoraStore = create<NexoraState>()(
           }
           return { clients: [newClient, ...state.clients] }
         }),
+
+      updateClient: (id, patch) =>
+        set((state) => ({
+          clients: state.clients.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+        })),
 
       addActivity: (event) =>
         set((state) => ({
@@ -294,11 +354,14 @@ export const useNexoraStore = create<NexoraState>()(
         }),
 
       addInvoice: (invoice) => {
-        const nextNum = 110 + get().invoices.length
+        const maxNum = get().invoices.reduce((max, inv) => {
+          const parsed = Number(inv.number.split('-').pop())
+          return Number.isFinite(parsed) ? Math.max(max, parsed) : max
+        }, 109)
         const newInvoice: InvoiceRecord = {
           ...invoice,
           id: generateId('inv'),
-          number: `INV-2026-${nextNum}`,
+          number: `INV-2026-${maxNum + 1}`,
         }
         set((state) => ({
           invoices: [newInvoice, ...state.invoices],
@@ -322,37 +385,103 @@ export const useNexoraStore = create<NexoraState>()(
       },
 
       updateInvoiceStatus: (id, status) =>
-        set((state) => ({
-          invoices: state.invoices.map((inv) =>
-            inv.id === id
-              ? {
-                  ...inv,
-                  status,
-                  paidDate: status === 'Paid' ? new Date().toISOString().slice(0, 10) : inv.paidDate,
-                }
-              : inv,
-          ),
-        })),
+        set((state) => {
+          const inv = state.invoices.find((i) => i.id === id)
+          return {
+            invoices: state.invoices.map((item) =>
+              item.id === id
+                ? {
+                    ...item,
+                    status,
+                    paidDate:
+                      status === 'Paid' ? new Date().toISOString().slice(0, 10) : item.paidDate,
+                  }
+                : item,
+            ),
+            // Keep overdue attention feed synchronized with Finance status
+            attentionItems:
+              status === 'Paid' || status === 'Cancelled'
+                ? state.attentionItems.map((att) =>
+                    att.relatedEntityId === id ? { ...att, completed: true } : att,
+                  )
+                : state.attentionItems,
+            activities: inv
+              ? [
+                  {
+                    id: generateId('act'),
+                    clientId: inv.clientId,
+                    module: 'finance',
+                    type: 'invoice',
+                    title: `Invoice ${inv.number} marked ${status}`,
+                    description: `${inv.description} · $${inv.amount.toLocaleString()}`,
+                    actorName: 'Emily Carter',
+                    timestamp: new Date().toISOString(),
+                    timestampLabel: 'Just now',
+                    meta: status,
+                  },
+                  ...state.activities,
+                ]
+              : state.activities,
+          }
+        }),
 
       updateCandidateStage: (id, stage) =>
-        set((state) => ({
-          candidates: state.candidates.map((c) => (c.id === id ? { ...c, stage } : c)),
-        })),
+        set((state) => {
+          const cand = state.candidates.find((c) => c.id === id)
+          const pos = cand ? state.positions.find((p) => p.id === cand.positionId) : undefined
+          return {
+            candidates: state.candidates.map((c) => (c.id === id ? { ...c, stage } : c)),
+            activities: cand
+              ? [
+                  {
+                    id: generateId('act'),
+                    clientId: pos?.clientId,
+                    module: 'hiring',
+                    type: 'hiring',
+                    title: `${cand.name} moved to ${stage}`,
+                    description: `${pos?.title ?? 'Open position'} candidate pipeline updated.`,
+                    actorName: 'James Wilson',
+                    timestamp: new Date().toISOString(),
+                    timestampLabel: 'Just now',
+                    meta: stage,
+                  },
+                  ...state.activities,
+                ]
+              : state.activities,
+          }
+        }),
 
       toggleCandidateFeedback: (id) =>
-        set((state) => ({
-          candidates: state.candidates.map((c) =>
+        set((state) => {
+          const candidates = state.candidates.map((c) =>
             c.id === id ? { ...c, needsFeedback: !c.needsFeedback } : c,
-          ),
-        })),
+          )
+          const remaining = candidates.filter((c) => c.needsFeedback).length
+          return {
+            candidates,
+            attentionItems:
+              remaining === 0
+                ? state.attentionItems.map((att) =>
+                    att.id === 'att-8' ? { ...att, completed: true } : att,
+                  )
+                : state.attentionItems,
+          }
+        }),
 
-      addCandidate: (candidate) =>
+      addCandidate: (candidate) => {
+        const created: CandidateRecord = { ...candidate, id: generateId('cand') }
         set((state) => ({
-          candidates: [{ ...candidate, id: generateId('cand') }, ...state.candidates],
-        })),
+          candidates: [created, ...state.candidates],
+          positions: state.positions.map((p) =>
+            p.id === candidate.positionId ? { ...p, applicantsCount: p.applicantsCount + 1 } : p,
+          ),
+        }))
+        return created
+      },
 
       updateDealStage: (id, stage) =>
         set((state) => {
+          const deal = state.deals.find((d) => d.id === id)
           const probMap: Record<DealStage, number> = {
             Discovery: 25,
             Qualification: 45,
@@ -372,20 +501,58 @@ export const useNexoraStore = create<NexoraState>()(
                   }
                 : d,
             ),
+            attentionItems:
+              stage === 'Won' || stage === 'Lost'
+                ? state.attentionItems.map((att) =>
+                    att.relatedEntityId === id ? { ...att, completed: true } : att,
+                  )
+                : state.attentionItems,
+            activities: deal
+              ? [
+                  {
+                    id: generateId('act'),
+                    clientId: deal.clientId,
+                    module: 'sales',
+                    type: 'sales',
+                    title: `Deal moved to ${stage}: ${deal.title}`,
+                    description: `Pipeline probability updated to ${probMap[stage]}%.`,
+                    actorName: 'Daniel Brooks',
+                    timestamp: new Date().toISOString(),
+                    timestampLabel: 'Just now',
+                    meta: stage,
+                  },
+                  ...state.activities,
+                ]
+              : state.activities,
           }
         }),
 
-      addDeal: (deal) =>
+      addDeal: (deal) => {
+        const created: DealRecord = {
+          ...deal,
+          id: generateId('deal'),
+          lastTouch: new Date().toISOString().slice(0, 10),
+        }
         set((state) => ({
-          deals: [
+          deals: [created, ...state.deals],
+          activities: [
             {
-              ...deal,
-              id: generateId('deal'),
-              lastTouch: new Date().toISOString().slice(0, 10),
+              id: generateId('act'),
+              clientId: created.clientId,
+              module: 'sales',
+              type: 'sales',
+              title: `New opportunity created: ${created.title}`,
+              description: `${created.type} · $${created.value.toLocaleString()}`,
+              actorName: 'Daniel Brooks',
+              timestamp: new Date().toISOString(),
+              timestampLabel: 'Just now',
+              meta: created.stage,
             },
-            ...state.deals,
+            ...state.activities,
           ],
-        })),
+        }))
+        return created
+      },
 
       markNotificationRead: (id) =>
         set((state) => ({
@@ -400,8 +567,8 @@ export const useNexoraStore = create<NexoraState>()(
       resetDemoData: () => set({ ...createSeedState() }),
     }),
     {
-      name: 'nexora-workspace-state-v1',
-      version: 1,
+      name: 'nexora-workspace-state-v2',
+      version: 2,
     },
   ),
 )
