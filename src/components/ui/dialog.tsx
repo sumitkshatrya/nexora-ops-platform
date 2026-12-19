@@ -15,7 +15,7 @@ const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      'fixed inset-0 z-50 bg-[#0f172a]/40 backdrop-blur-[2px] transition-opacity',
+      'fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-[2px] transition-opacity',
       className,
     )}
     {...props}

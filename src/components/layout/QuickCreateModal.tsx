@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -63,18 +63,36 @@ export function QuickCreateModal({
   const addProject = useNexoraStore((s) => s.addProject)
   const { toast } = useToast()
 
+  const allowedTaskModules = useMemo(
+    () =>
+      (['clients', 'projects', 'finance', 'hiring', 'sales'] as const).filter((m) =>
+        canAccessModule(activeRole, m),
+      ),
+    [activeRole],
+  )
+
   const taskForm = useForm<TaskForm>({
     resolver: zodResolver(taskSchema),
     defaultValues: {
       title: '',
       description: '',
       clientId: defaultClientId ?? clients[0]?.id ?? 'cli-acme',
-      module: 'clients',
+      module: allowedTaskModules[0] ?? 'projects',
       waitingOn: 'us',
       priority: 'High',
       dueDate: '2026-12-23',
     },
   })
+
+  useEffect(() => {
+    const currentModule = taskForm.getValues('module')
+    if (!allowedTaskModules.includes(currentModule) && allowedTaskModules[0]) {
+      taskForm.setValue('module', allowedTaskModules[0])
+    }
+    if (defaultClientId) {
+      taskForm.setValue('clientId', defaultClientId)
+    }
+  }, [activeRole, open, defaultClientId, allowedTaskModules, taskForm])
 
   const projectForm = useForm<ProjectForm>({
     resolver: zodResolver(projectSchema),
@@ -112,16 +130,14 @@ export function QuickCreateModal({
   }
 
   const submitProject = (values: ProjectForm) => {
-    const codeNum = 107 + Math.floor(Math.random() * 80)
-    addProject({
+    const created = addProject({
       name: values.name,
-      code: `NX-${codeNum}`,
       clientId: values.clientId,
       managerId: 'tm-david',
       description: `New initiative launched via Quick Create for ${clients.find((c) => c.id === values.clientId)?.name ?? 'client'}.`,
       status: 'Active',
       priority: 'Medium',
-      progress: 12,
+      progress: 50,
       budget: values.budget,
       startDate: '2026-12-19',
       deadline: values.deadline,
@@ -130,7 +146,7 @@ export function QuickCreateModal({
       tags: ['New', 'Delivery'],
     })
     toast({
-      title: 'Project created',
+      title: `Project ${created.code} created`,
       description: `${values.name} is now live in Projects.`,
       variant: 'success',
     })
@@ -241,11 +257,11 @@ export function QuickCreateModal({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="clients">Clients</SelectItem>
-                      <SelectItem value="projects">Projects</SelectItem>
-                      <SelectItem value="finance">Finance</SelectItem>
-                      <SelectItem value="hiring">Hiring</SelectItem>
-                      <SelectItem value="sales">Sales</SelectItem>
+                      {allowedTaskModules.map((mod) => (
+                        <SelectItem key={mod} value={mod}>
+                          {mod.charAt(0).toUpperCase() + mod.slice(1)}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>

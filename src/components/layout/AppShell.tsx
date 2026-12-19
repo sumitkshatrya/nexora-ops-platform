@@ -24,6 +24,12 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-screen w-full bg-background text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[120] focus:rounded-[var(--radius-md)] focus:bg-brand focus:px-3.5 focus:py-2 focus:text-[13px] focus:font-medium focus:text-white focus:shadow-[var(--shadow-md)]"
+      >
+        Skip to main content
+      </a>
       {/* Desktop Sidebar */}
       <aside className="hidden w-[252px] shrink-0 border-r border-border lg:sticky lg:top-0 lg:block lg:h-screen">
         <SidebarContent />
@@ -48,7 +54,7 @@ export function AppShell() {
           onOpenSearch={() => setSearchOpen(true)}
           onOpenQuickCreate={() => setQuickCreateOpen(true)}
         />
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 lg:px-8">
+        <main id="main-content" className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 lg:px-8">
           <Outlet />
         </main>
       </div>
