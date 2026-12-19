@@ -46,8 +46,10 @@ import { StatusTag } from '@/components/shared/StatusTag'
 import { ModuleBadge } from '@/components/shared/ModuleBadge'
 import { UserAvatar } from '@/components/shared/UserAvatar'
 import { EmptyState } from '@/components/shared/EmptyState'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { QuickCreateModal } from '@/components/layout/QuickCreateModal'
 import { getTeamMember } from '@/data/mock/team'
+import { canAccessModule } from '@/lib/permissions'
 import { formatCurrency, formatDueLabel, formatShortDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useNexoraStore } from '@/store/useNexoraStore'
@@ -59,6 +61,7 @@ export function MeetingPrepPage() {
   const navigate = useNavigate()
   const { toast } = useToast()
 
+  const activeRole = useNexoraStore((s) => s.activeRole)
   const clients = useNexoraStore((s) => s.clients)
   const projects = useNexoraStore((s) => s.projects)
   const invoices = useNexoraStore((s) => s.invoices)
@@ -77,37 +80,40 @@ export function MeetingPrepPage() {
 
   const [noteOpen, setNoteOpen] = useState(false)
   const [noteContent, setNoteContent] = useState('')
+  const [noteError, setNoteError] = useState('')
   const [noteCategory, setNoteCategory] = useState<MeetingNote['category']>('Note')
+  const [noteToDelete, setNoteToDelete] = useState<string | null>(null)
   const [taskModalOpen, setTaskModalOpen] = useState(false)
   const [emailOpen, setEmailOpen] = useState(false)
   const [emailSubject, setEmailSubject] = useState('')
   const [emailBody, setEmailBody] = useState('')
+  const [emailError, setEmailError] = useState('')
 
   const client = useMemo(
-    () => clients.find((c) => c.id === clientId) ?? clients[0],
+    () => clients.find((c) => c.id === clientId),
     [clients, clientId],
   )
 
-  const accountManager = getTeamMember(client.accountManagerId)
+  const accountManager = client ? getTeamMember(client.accountManagerId) : undefined
 
   const clientProjects = useMemo(
-    () => projects.filter((p) => p.clientId === client.id),
-    [projects, client.id],
+    () => (client ? projects.filter((p) => p.clientId === client.id) : []),
+    [projects, client],
   )
 
   const clientInvoices = useMemo(
-    () => invoices.filter((i) => i.clientId === client.id),
-    [invoices, client.id],
+    () => (client ? invoices.filter((i) => i.clientId === client.id) : []),
+    [invoices, client],
   )
 
   const clientDeals = useMemo(
-    () => deals.filter((d) => d.clientId === client.id),
-    [deals, client.id],
+    () => (client ? deals.filter((d) => d.clientId === client.id) : []),
+    [deals, client],
   )
 
   const clientPositions = useMemo(
-    () => positions.filter((p) => p.clientId === client.id),
-    [positions, client.id],
+    () => (client ? positions.filter((p) => p.clientId === client.id) : []),
+    [positions, client],
   )
 
   const clientCandidates = useMemo(() => {
@@ -116,22 +122,48 @@ export function MeetingPrepPage() {
   }, [candidates, clientPositions])
 
   const clientAttention = useMemo(
-    () => attentionItems.filter((a) => a.clientId === client.id),
-    [attentionItems, client.id],
+    () => (client ? attentionItems.filter((a) => a.clientId === client.id) : []),
+    [attentionItems, client],
   )
 
   const waitingOnClient = clientAttention.filter((a) => a.waitingOn === 'client')
   const waitingOnUs = clientAttention.filter((a) => a.waitingOn === 'us')
 
   const clientActivities = useMemo(
-    () => activities.filter((a) => a.clientId === client.id),
-    [activities, client.id],
+    () => (client ? activities.filter((a) => a.clientId === client.id) : []),
+    [activities, client],
   )
 
   const notes = useMemo(
-    () => meetingNotes.filter((n) => n.clientId === client.id),
-    [meetingNotes, client.id],
+    () => (client ? meetingNotes.filter((n) => n.clientId === client.id) : []),
+    [meetingNotes, client],
   )
+
+  const financeTotals = useMemo(() => {
+    const invoiced = clientInvoices.reduce((s, i) => s + i.amount, 0)
+    const paid = clientInvoices.filter((i) => i.status === 'Paid').reduce((s, i) => s + i.amount, 0)
+    const outstanding = clientInvoices
+      .filter((i) => i.status === 'Pending' || i.status === 'Overdue')
+      .reduce((s, i) => s + i.amount, 0)
+    const overdue = clientInvoices
+      .filter((i) => i.status === 'Overdue')
+      .reduce((s, i) => s + i.amount, 0)
+    return { invoiced, paid, outstanding, overdue }
+  }, [clientInvoices])
+
+  if (!client) {
+    return (
+      <div className="mx-auto max-w-xl py-12">
+        <EmptyState
+          icon={MessageSquareText}
+          title="Client not found"
+          description="The requested client record does not exist or may have been removed."
+          actionLabel="Back to Clients"
+          onAction={() => navigate('/clients')}
+        />
+      </div>
+    )
+  }
 
   const brief = meetingBriefs[client.id] ?? {
     clientId: client.id,
@@ -146,18 +178,6 @@ export function MeetingPrepPage() {
     nextSteps: ['Send meeting recap email and assign follow-up owners.'],
     scratchpad: '',
   }
-
-  const financeTotals = useMemo(() => {
-    const invoiced = clientInvoices.reduce((s, i) => s + i.amount, 0)
-    const paid = clientInvoices.filter((i) => i.status === 'Paid').reduce((s, i) => s + i.amount, 0)
-    const outstanding = clientInvoices
-      .filter((i) => i.status === 'Pending' || i.status === 'Overdue')
-      .reduce((s, i) => s + i.amount, 0)
-    const overdue = clientInvoices
-      .filter((i) => i.status === 'Overdue')
-      .reduce((s, i) => s + i.amount, 0)
-    return { invoiced, paid, outstanding, overdue }
-  }, [clientInvoices])
 
   const handleCopySummary = async () => {
     const summaryText = [
@@ -198,7 +218,11 @@ export function MeetingPrepPage() {
   }
 
   const handleAddNote = () => {
-    if (!noteContent.trim()) return
+    if (noteContent.trim().length < 3) {
+      setNoteError('Please enter at least 3 characters for your meeting note.')
+      return
+    }
+    setNoteError('')
     addMeetingNote(client.id, noteContent.trim(), noteCategory, 'Alex Morgan')
     setNoteContent('')
     setNoteOpen(false)
@@ -206,7 +230,11 @@ export function MeetingPrepPage() {
   }
 
   const handleSendEmail = () => {
-    if (!emailSubject.trim()) return
+    if (!emailSubject.trim()) {
+      setEmailError('Subject line is required before sending.')
+      return
+    }
+    setEmailError('')
     addActivity({
       clientId: client.id,
       module: 'clients',
@@ -666,9 +694,13 @@ export function MeetingPrepPage() {
                   <CardDescription>Contract billing summary and invoice history</CardDescription>
                 </div>
               </div>
-              <Button variant="ghost" size="sm" onClick={() => navigate('/finance')}>
-                Open Finance
-              </Button>
+              {canAccessModule(activeRole, 'finance') ? (
+                <Button variant="ghost" size="sm" onClick={() => navigate('/finance')}>
+                  Open Finance
+                </Button>
+              ) : (
+                <span className="text-[11px] font-medium text-subtle-foreground">Summary view</span>
+              )}
             </CardHeader>
             <CardContent className="space-y-4 pt-4">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -745,9 +777,13 @@ export function MeetingPrepPage() {
                   </CardDescription>
                 </div>
               </div>
-              <Button variant="ghost" size="sm" onClick={() => navigate('/sales')}>
-                Open Sales
-              </Button>
+              {canAccessModule(activeRole, 'sales') ? (
+                <Button variant="ghost" size="sm" onClick={() => navigate('/sales')}>
+                  Open Sales
+                </Button>
+              ) : (
+                <span className="text-[11px] font-medium text-subtle-foreground">Summary view</span>
+              )}
             </CardHeader>
             <CardContent className="p-0">
               {clientDeals.length === 0 ? (
@@ -800,9 +836,13 @@ export function MeetingPrepPage() {
                   <CardDescription>Open roles and staffing progress tied to {client.name} projects</CardDescription>
                 </div>
               </div>
-              <Button variant="ghost" size="sm" onClick={() => navigate('/hiring')}>
-                Open Hiring
-              </Button>
+              {canAccessModule(activeRole, 'hiring') ? (
+                <Button variant="ghost" size="sm" onClick={() => navigate('/hiring')}>
+                  Open Hiring
+                </Button>
+              ) : (
+                <span className="text-[11px] font-medium text-subtle-foreground">Summary view</span>
+              )}
             </CardHeader>
             <CardContent className="pt-4">
               {clientPositions.length === 0 ? (
@@ -992,10 +1032,7 @@ export function MeetingPrepPage() {
                       </span>
                       <button
                         type="button"
-                        onClick={() => {
-                          deleteMeetingNote(n.id)
-                          toast({ title: 'Note removed', variant: 'info' })
-                        }}
+                        onClick={() => setNoteToDelete(n.id)}
                         aria-label="Delete note"
                         className="text-subtle-foreground hover:text-danger cursor-pointer"
                       >
@@ -1072,10 +1109,17 @@ export function MeetingPrepPage() {
               </Select>
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-medium text-foreground">Note</label>
+              <label htmlFor="meeting-note-text" className="mb-1 block text-[12px] font-medium text-foreground">
+                Note
+              </label>
               <Textarea
+                id="meeting-note-text"
                 value={noteContent}
-                onChange={(e) => setNoteContent(e.target.value)}
+                onChange={(e) => {
+                  setNoteContent(e.target.value)
+                  if (noteError) setNoteError('')
+                }}
+                error={noteError || undefined}
                 placeholder="Write a concise meeting note, decision, or action item..."
               />
             </div>
@@ -1096,12 +1140,25 @@ export function MeetingPrepPage() {
           </DialogHeader>
           <div className="space-y-3">
             <div>
-              <label className="mb-1 block text-[12px] font-medium text-foreground">Subject</label>
-              <Input value={emailSubject} onChange={(e) => setEmailSubject(e.target.value)} />
+              <label htmlFor="email-subject" className="mb-1 block text-[12px] font-medium text-foreground">
+                Subject
+              </label>
+              <Input
+                id="email-subject"
+                value={emailSubject}
+                error={emailError || undefined}
+                onChange={(e) => {
+                  setEmailSubject(e.target.value)
+                  if (emailError) setEmailError('')
+                }}
+              />
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-medium text-foreground">Message</label>
+              <label htmlFor="email-body" className="mb-1 block text-[12px] font-medium text-foreground">
+                Message
+              </label>
               <Textarea
+                id="email-body"
                 value={emailBody}
                 onChange={(e) => setEmailBody(e.target.value)}
                 className="min-h-[140px]"
@@ -1114,6 +1171,24 @@ export function MeetingPrepPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={Boolean(noteToDelete)}
+        onOpenChange={(open) => {
+          if (!open) setNoteToDelete(null)
+        }}
+        title="Delete meeting note?"
+        description="This note will be permanently removed from this meeting preparation brief."
+        confirmLabel="Delete note"
+        destructive
+        onConfirm={() => {
+          if (noteToDelete) {
+            deleteMeetingNote(noteToDelete)
+            setNoteToDelete(null)
+            toast({ title: 'Note removed', variant: 'info' })
+          }
+        }}
+      />
 
       <QuickCreateModal
         open={taskModalOpen}

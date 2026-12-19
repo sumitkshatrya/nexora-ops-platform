@@ -15,6 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Progress } from '@/components/ui/progress'
 import { StatusTag } from '@/components/shared/StatusTag'
 import { UserAvatar } from '@/components/shared/UserAvatar'
+import { EmptyState } from '@/components/shared/EmptyState'
 import { getTeamMember } from '@/data/mock/team'
 import { formatCurrency, formatShortDate } from '@/lib/format'
 import { useNexoraStore } from '@/store/useNexoraStore'
@@ -28,9 +29,22 @@ export function ClientDetailPage() {
   const deals = useNexoraStore((s) => s.deals)
 
   const client = useMemo(
-    () => clients.find((c) => c.id === clientId) ?? clients[0],
+    () => clients.find((c) => c.id === clientId),
     [clients, clientId],
   )
+  if (!client) {
+    return (
+      <div className="mx-auto max-w-xl py-12">
+        <EmptyState
+          icon={Briefcase}
+          title="Client not found"
+          description="This client profile does not exist in your current workspace."
+          actionLabel="Back to Clients"
+          onAction={() => navigate('/clients')}
+        />
+      </div>
+    )
+  }
   const owner = getTeamMember(client.accountManagerId)
   const clientProjects = projects.filter((p) => p.clientId === client.id)
   const clientInvoices = invoices.filter((i) => i.clientId === client.id)

@@ -191,6 +191,12 @@ export function FinancePage() {
     [clients, projects, updateInvoiceStatus, toast],
   )
 
+  const watchedClientId = form.watch('clientId')
+  const clientScopedProjects = useMemo(
+    () => projects.filter((p) => p.clientId === watchedClientId),
+    [projects, watchedClientId],
+  )
+
   const handleCreate = (values: InvoiceForm) => {
     const inv = addInvoice({
       ...values,
@@ -220,7 +226,7 @@ export function FinancePage() {
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <KpiCard label="Total Revenue" value={formatCurrency(totals.total, true)} icon={DollarSign} iconTone="brand" />
+        <KpiCard label="Total Invoiced" value={formatCurrency(totals.total, true)} icon={DollarSign} iconTone="brand" />
         <KpiCard label="Paid Invoices" value={formatCurrency(totals.paid, true)} icon={CheckCircle2} iconTone="success" />
         <KpiCard label="Outstanding" value={formatCurrency(totals.pending, true)} icon={Clock} iconTone="warning" />
         <KpiCard
@@ -254,8 +260,8 @@ export function FinancePage() {
                 }}
                 formatter={(v) => formatCurrency(Number(v))}
               />
-              <Bar dataKey="invoiced" name="Invoiced" fill="#CBD5E1" radius={[5, 5, 0, 0]} />
-              <Bar dataKey="revenue" name="Collected" fill="#4F46E5" radius={[5, 5, 0, 0]} />
+              <Bar dataKey="invoiced" name="Invoiced" fill="var(--color-border-strong)" radius={[5, 5, 0, 0]} />
+              <Bar dataKey="revenue" name="Collected" fill="var(--color-brand)" radius={[5, 5, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </CardContent>
@@ -300,7 +306,14 @@ export function FinancePage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className="mb-1 block text-[12px] font-medium text-foreground">Client</label>
-                <Select value={form.watch('clientId')} onValueChange={(v) => form.setValue('clientId', v)}>
+                <Select
+                  value={watchedClientId}
+                  onValueChange={(v) => {
+                    form.setValue('clientId', v)
+                    const firstMatch = projects.find((p) => p.clientId === v)
+                    if (firstMatch) form.setValue('projectId', firstMatch.id)
+                  }}
+                >
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {clients.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
@@ -312,7 +325,11 @@ export function FinancePage() {
                 <Select value={form.watch('projectId')} onValueChange={(v) => form.setValue('projectId', v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {projects.map((p) => <SelectItem key={p.id} value={p.id}>{p.code}</SelectItem>)}
+                    {clientScopedProjects.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.code} · {p.name}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>

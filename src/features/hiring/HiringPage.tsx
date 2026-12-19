@@ -1,9 +1,17 @@
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Briefcase, Calendar, CheckCircle2, Search, UserPlus, Users } from 'lucide-react'
+import { Briefcase, Calendar, CheckCircle2, Plus, Search, UserPlus, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import {
   Select,
   SelectContent,
@@ -30,9 +38,17 @@ export function HiringPage() {
   const clients = useNexoraStore((s) => s.clients)
   const updateCandidateStage = useNexoraStore((s) => s.updateCandidateStage)
   const toggleCandidateFeedback = useNexoraStore((s) => s.toggleCandidateFeedback)
+  const addCandidate = useNexoraStore((s) => s.addCandidate)
 
   const [query, setQuery] = useState('')
   const [selectedPosition, setSelectedPosition] = useState<string>('all')
+  const [addOpen, setAddOpen] = useState(false)
+  const [candName, setCandName] = useState('')
+  const [candEmail, setCandEmail] = useState('')
+  const [candPosId, setCandPosId] = useState(positions[0]?.id ?? 'pos-react')
+  const [candSource, setCandSource] = useState('LinkedIn')
+  const [candNextStep, setCandNextStep] = useState('Initial recruiter screen')
+  const [candError, setCandError] = useState('')
 
   const stats = useMemo(
     () => ({
@@ -60,7 +76,7 @@ export function HiringPage() {
         header: 'Candidate',
         cell: ({ row }) => (
           <div className="flex items-center gap-2.5 min-w-[180px]">
-            <UserAvatar name={row.original.name} color="#4F46E5" size="sm" />
+            <UserAvatar name={row.original.name} color="var(--color-brand)" size="sm" />
             <div>
               <p className="font-semibold text-foreground">{row.original.name}</p>
               <p className="text-[11px] text-subtle-foreground">{row.original.email}</p>
@@ -150,11 +166,46 @@ export function HiringPage() {
     [positions, updateCandidateStage, toggleCandidateFeedback, toast],
   )
 
+  const handleAddCandidate = () => {
+    if (!candName.trim() || !candEmail.trim() || !candEmail.includes('@')) {
+      setCandError('Enter a candidate name and valid email address.')
+      return
+    }
+    setCandError('')
+    addCandidate({
+      name: candName.trim(),
+      email: candEmail.trim(),
+      positionId: candPosId,
+      stage: 'Applied',
+      rating: 4.0,
+      source: candSource,
+      appliedDate: new Date().toISOString().slice(0, 10),
+      nextStep: candNextStep.trim() || 'Initial recruiter screen',
+      interviewerId: 'tm-james',
+      needsFeedback: false,
+      notes: 'Added via Hiring pipeline.',
+    })
+    toast({
+      title: 'Candidate added',
+      description: `${candName.trim()} added to pipeline.`,
+      variant: 'success',
+    })
+    setCandName('')
+    setCandEmail('')
+    setAddOpen(false)
+  }
+
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
         title="Hiring"
         description="Coordinate open roles linked to client projects and move candidates cleanly through stages."
+        actions={
+          <Button variant="primary" onClick={() => setAddOpen(true)}>
+            <Plus className="h-4 w-4" />
+            Add candidate
+          </Button>
+        }
       />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -214,6 +265,50 @@ export function HiringPage() {
       </div>
 
       <DataTable data={filteredCandidates} columns={columns} getRowId={(r) => r.id} />
+
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add Candidate</DialogTitle>
+            <DialogDescription>Add an applicant directly to an open role pipeline.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <label htmlFor="cand-name" className="mb-1 block text-[12px] font-medium text-foreground">Full Name</label>
+              <Input id="cand-name" value={candName} onChange={(e) => { setCandName(e.target.value); setCandError('') }} placeholder="e.g. Jordan Lee" />
+            </div>
+            <div>
+              <label htmlFor="cand-email" className="mb-1 block text-[12px] font-medium text-foreground">Email</label>
+              <Input id="cand-email" type="email" value={candEmail} error={candError || undefined} onChange={(e) => { setCandEmail(e.target.value); setCandError('') }} placeholder="jordan@example.com" />
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-[12px] font-medium text-foreground">Position</label>
+                <Select value={candPosId} onValueChange={setCandPosId}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {positions.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>{p.title}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label htmlFor="cand-source" className="mb-1 block text-[12px] font-medium text-foreground">Source</label>
+                <Input id="cand-source" value={candSource} onChange={(e) => setCandSource(e.target.value)} />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="cand-next" className="mb-1 block text-[12px] font-medium text-foreground">Next Step</label>
+              <Input id="cand-next" value={candNextStep} onChange={(e) => setCandNextStep(e.target.value)} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
+            <Button variant="primary" onClick={handleAddCandidate}>Add candidate</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

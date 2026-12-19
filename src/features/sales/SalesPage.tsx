@@ -53,6 +53,7 @@ export function SalesPage() {
   const [clientId, setClientId] = useState(clients[0]?.id ?? 'cli-acme')
   const [value, setValue] = useState('55000')
   const [stage, setStage] = useState<DealStage>('Discovery')
+  const [dealError, setDealError] = useState('')
 
   const metrics = useMemo(() => {
     const open = deals.filter((d) => d.stage !== 'Won' && d.stage !== 'Lost')
@@ -164,7 +165,11 @@ export function SalesPage() {
   )
 
   const handleAdd = () => {
-    if (!title.trim()) return
+    if (title.trim().length < 3) {
+      setDealError('Please enter an opportunity title (at least 3 characters).')
+      return
+    }
+    setDealError('')
     addDeal({
       title: title.trim(),
       clientId,
@@ -222,7 +227,7 @@ export function SalesPage() {
                 }}
                 formatter={(v) => [`$${v}k`, 'Value']}
               />
-              <Bar dataKey="value" fill="#4F46E5" radius={[6, 6, 0, 0]} />
+              <Bar dataKey="value" fill="var(--color-brand)" radius={[6, 6, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </CardContent>
@@ -246,8 +251,14 @@ export function SalesPage() {
           </DialogHeader>
           <div className="space-y-3">
             <div>
-              <label className="mb-1 block text-[12px] font-medium text-foreground">Opportunity Title</label>
-              <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Q2 Analytics Add-on" />
+              <label htmlFor="deal-title" className="mb-1 block text-[12px] font-medium text-foreground">Opportunity Title</label>
+              <Input
+                id="deal-title"
+                value={title}
+                error={dealError || undefined}
+                onChange={(e) => { setTitle(e.target.value); if (dealError) setDealError('') }}
+                placeholder="e.g. Q2 Analytics Add-on"
+              />
             </div>
             <div>
               <label className="mb-1 block text-[12px] font-medium text-foreground">Client</label>

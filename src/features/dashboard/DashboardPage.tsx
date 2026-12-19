@@ -503,8 +503,8 @@ export function DashboardPage() {
                 <AreaChart data={REVENUE_HISTORY} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                   <defs>
                     <linearGradient id="nexoraRevenue" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#4F46E5" stopOpacity={0.2} />
-                      <stop offset="95%" stopColor="#4F46E5" stopOpacity={0} />
+                      <stop offset="5%" stopColor="var(--color-brand)" stopOpacity={0.22} />
+                      <stop offset="95%" stopColor="var(--color-brand)" stopOpacity={0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
@@ -524,7 +524,7 @@ export function DashboardPage() {
                     type="monotone"
                     dataKey="invoiced"
                     name="Invoiced"
-                    stroke="#94A3B8"
+                    stroke="var(--color-text-tertiary)"
                     strokeWidth={1.5}
                     strokeDasharray="4 3"
                     fill="none"
@@ -533,7 +533,7 @@ export function DashboardPage() {
                     type="monotone"
                     dataKey="revenue"
                     name="Collected"
-                    stroke="#4F46E5"
+                    stroke="var(--color-brand)"
                     strokeWidth={2}
                     fill="url(#nexoraRevenue)"
                   />
@@ -571,7 +571,7 @@ export function DashboardPage() {
                     }}
                     formatter={(v) => [`$${v}k`, 'Pipeline']}
                   />
-                  <Bar dataKey="value" fill="#4F46E5" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="value" fill="var(--color-brand)" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </CardContent>

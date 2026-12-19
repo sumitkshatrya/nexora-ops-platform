@@ -38,6 +38,7 @@ export function ClientsPage() {
   const [newContact, setNewContact] = useState('')
   const [newEmail, setNewEmail] = useState('')
   const [newValue, setNewValue] = useState('75000')
+  const [clientError, setClientError] = useState('')
 
   const filteredClients = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -151,7 +152,11 @@ export function ClientsPage() {
   )
 
   const handleAddClient = () => {
-    if (!newName.trim() || !newContact.trim() || !newEmail.trim()) return
+    if (!newName.trim() || !newContact.trim() || !newEmail.includes('@')) {
+      setClientError('Company name, primary contact, and a valid email address are required.')
+      return
+    }
+    setClientError('')
     const colors = ['#4F46E5', '#0EA5E9', '#16A34A', '#D97706', '#EC4899', '#7C3AED']
     addClient({
       name: newName.trim(),
@@ -284,8 +289,15 @@ export function ClientsPage() {
               </div>
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-medium text-foreground">Email</label>
-              <Input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="jane@horizoncloud.com" />
+              <label htmlFor="new-client-email" className="mb-1 block text-[12px] font-medium text-foreground">Email</label>
+              <Input
+                id="new-client-email"
+                type="email"
+                value={newEmail}
+                error={clientError || undefined}
+                onChange={(e) => { setNewEmail(e.target.value); if (clientError) setClientError('') }}
+                placeholder="jane@horizoncloud.com"
+              />
             </div>
           </div>
           <DialogFooter>

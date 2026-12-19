@@ -8,6 +8,7 @@ import {
   FolderKanban,
   Plus,
   Search,
+  Trash2,
   Wallet,
   ExternalLink,
 } from 'lucide-react'
@@ -33,6 +34,7 @@ import { KpiCard } from '@/components/shared/KpiCard'
 import { PageHeader } from '@/components/shared/PageHeader'
 import { StatusTag } from '@/components/shared/StatusTag'
 import { UserAvatar } from '@/components/shared/UserAvatar'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { QuickCreateModal } from '@/components/layout/QuickCreateModal'
 import { getTeamMember } from '@/data/mock/team'
 import { formatCurrency, formatShortDate } from '@/lib/format'
@@ -50,10 +52,12 @@ export function ProjectsPage() {
   const clients = useNexoraStore((s) => s.clients)
   const updateProjectStatus = useNexoraStore((s) => s.updateProjectStatus)
   const toggleProjectMilestone = useNexoraStore((s) => s.toggleProjectMilestone)
+  const deleteProject = useNexoraStore((s) => s.deleteProject)
 
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | ProjectStatus>('all')
   const [createOpen, setCreateOpen] = useState(false)
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
 
   const selectedId = searchParams.get('project')
   const selectedProject = useMemo(
@@ -370,21 +374,47 @@ export function ProjectsPage() {
                   </ul>
                 </div>
 
-                <Button
-                  variant="soft"
-                  className="w-full"
-                  onClick={() => {
-                    navigate(`/clients/${selectedProject.clientId}/meeting-prep`)
-                  }}
-                >
-                  Open client meeting prep
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </Button>
+                <div className="flex flex-col gap-2 pt-2">
+                  <Button
+                    variant="soft"
+                    className="w-full"
+                    onClick={() => {
+                      navigate(`/clients/${selectedProject.clientId}/meeting-prep`)
+                    }}
+                  >
+                    Open client meeting prep
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="w-full text-danger hover:bg-danger-soft hover:border-danger-border"
+                    onClick={() => setConfirmDeleteOpen(true)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete project
+                  </Button>
+                </div>
               </div>
             </>
           )}
         </SheetContent>
       </Sheet>
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        onOpenChange={setConfirmDeleteOpen}
+        title={`Delete ${selectedProject?.name ?? 'project'}?`}
+        description="This removes the project and its linked attention items from your local workspace."
+        confirmLabel="Delete project"
+        destructive
+        onConfirm={() => {
+          if (selectedProject) {
+            deleteProject(selectedProject.id)
+            setSearchParams({})
+            toast({ title: 'Project deleted', description: selectedProject.name, variant: 'info' })
+          }
+        }}
+      />
 
       <QuickCreateModal open={createOpen} onOpenChange={setCreateOpen} />
     </div>
